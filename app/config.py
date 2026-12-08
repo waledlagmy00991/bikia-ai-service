@@ -20,3 +20,10 @@ WHISPER_LANGUAGE = os.getenv("WHISPER_LANGUAGE", "ar").strip() or None
 WHISPER_CACHE_DIR = Path(os.getenv("WHISPER_CACHE_DIR", DATA_DIR / "whisper-cache"))
 MAX_AUDIO_UPLOAD_BYTES = int(os.getenv("MAX_AUDIO_UPLOAD_BYTES", str(15 * 1024 * 1024)))
 WHISPER_PRELOAD = os.getenv("WHISPER_PRELOAD", "false").strip().lower() in {"1", "true", "yes"}
+
+# Image search. The artifacts ship inside the image at app/vision/artifacts, so the
+# default path is correct in the container and on a plain checkout.
+VISION_ARTIFACTS_DIR = Path(os.getenv("VISION_ARTIFACTS_DIR", BASE_DIR / "app" / "vision" / "artifacts"))
+VISION_SIGLIP = os.getenv("VISION_SIGLIP", "true").strip().lower() in {"1", "true", "yes"}
+VISION_SIGLIP_MODEL = os.getenv("VISION_SIGLIP_MODEL", "google/siglip-base-patch16-224").strip()
+MAX_IMAGE_UPLOAD_BYTES = int(os.getenv("MAX_IMAGE_UPLOAD_BYTES", str(15 * 1024 * 1024)))

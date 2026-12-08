@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import b2b_domain_lexicon as lex
 from .config import DATA_DIR
+from .materials_taxonomy import SEARCH_CONCEPTS as BASE_MATERIAL_CONCEPTS
 
 LEARNED_MATERIALS_PATH = DATA_DIR / "learned_materials.json"
 MISSING_MATERIALS_PATH = DATA_DIR / "missing_materials.json"
@@ -29,74 +30,8 @@ CONDITION_AR = {
     "new": "جديد زيرو",
 }
 
-BASE_MATERIAL_CONCEPTS = {
-    "iron_steel": {
-        "terms": ["حديد", "صلب", "تسليح", "صاج", "ستيل", "زهر", "اسياخ", "steel", "iron", "rebar"],
-        "exact_cats": {"steel"},
-        "parent_cats": {"metals"},
-    },
-    "copper": {
-        "terms": ["نحاس", "نحاسي", "copper", "brass", "bronze"],
-        "exact_cats": {"copper"},
-        "parent_cats": {"metals"},
-    },
-    "aluminum": {
-        "terms": ["الومنيوم", "الومونيوم", "المونيوم", "المونيا", "كانز", "aluminum", "aluminium"],
-        "exact_cats": {"aluminum"},
-        "parent_cats": {"metals"},
-    },
-    "metals_general": {
-        "terms": ["معادن", "معدن", "فلز", "فلزات", "metals", "metal"],
-        "exact_cats": {"metals", "steel", "copper", "aluminum"},
-        "parent_cats": set(),
-    },
-    "hdpe": {
-        "terms": ["براميل", "جراكن", "هاي دينستي", "hdpe", "pe100", "pe80"],
-        "exact_cats": {"hdpe"},
-        "parent_cats": {"plastics"},
-    },
-    "pet": {
-        "terms": ["ازايز", "قوارير", "زجاجات", "pet"],
-        "exact_cats": {"pet"},
-        "parent_cats": {"plastics"},
-    },
-    "plastics_general": {
-        "terms": ["بلاستيك", "بوليمر", "حبيبات", "خرز", "نايلون", "بولي", "plastic", "plastics", "polymer", "pvc", "pp", "ldpe"],
-        "exact_cats": {"plastics", "hdpe", "pet"},
-        "parent_cats": set(),
-    },
-    "wood": {
-        "terms": ["خشب", "اخشاب", "طبليات", "بالتات", "زان", "تيك", "موسكي", "ابلكاش", "wood", "timber", "teak", "pallet", "pallets", "mdf"],
-        "exact_cats": {"wood"},
-        "parent_cats": set(),
-    },
-    "glass": {
-        "terms": ["زجاج", "قزاز", "بلور", "glass"],
-        "exact_cats": {"glass"},
-        "parent_cats": set(),
-    },
-    "paper": {
-        "terms": ["ورق", "كرتون", "كراتين", "دشت", "paper", "cardboard", "pulp"],
-        "exact_cats": {"paper & cardboard"},
-        "parent_cats": set(),
-    },
-    "leather": {
-        "terms": ["جلد", "جلود", "leather", "hides"],
-        "exact_cats": {"leather"},
-        "parent_cats": set(),
-    },
-    "machinery": {
-        "terms": ["معدات", "ماكينات", "ماكينة", "ماكينه", "مكن", "غيار", "cnc", "machinery", "equipment", "machine", "machines", "spare"],
-        "exact_cats": {"industrial equipment"},
-        "parent_cats": set(),
-    },
-    "textiles": {
-        "terms": ["قماش", "اقمشة", "اقمشه", "نسيج", "غزل", "قطن", "ملابس", "رولات", "textile", "textiles", "fabric", "cotton"],
-        "exact_cats": set(),
-        "parent_cats": {"others"},
-    },
-}
-
+# The material concepts live in one file now, shared with the vision side and
+# the backend taxonomy. Same shape the engine already loads.
 CATEGORY_ENRICHMENT = {
     "metals": "معادن فلزات metals",
     "copper": "نحاس سلك نحاس copper",

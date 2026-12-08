@@ -6,6 +6,8 @@ import numpy as np
 import spacy
 
 from .config import EMBEDDING_MODEL, INDEX_FILE, MODEL_DIR, UNKNOWN_SCORE_GAP, UNKNOWN_SEMANTIC_THRESHOLD
+from .materials_taxonomy import CATEGORY_BY_CONCEPT as DEFAULT_CATEGORY_BY_CONCEPT
+from .materials_taxonomy import CATEGORY_KEY_BY_CONCEPT as DEFAULT_CATEGORY_KEY_BY_CONCEPT
 from .schemas import Listing
 from .smart_search import (
     LEARNED_MATERIALS_PATH,
@@ -23,36 +25,8 @@ from .smart_search import (
 
 
 INDEX_VERSION = 2
-DEFAULT_CATEGORY_BY_CONCEPT = {
-    "iron_steel": "Metals",
-    "copper": "Copper",
-    "aluminum": "Aluminum",
-    "metals_general": "Metals",
-    "hdpe": "HDPE",
-    "pet": "PET",
-    "plastics_general": "Plastics",
-    "wood": "Wood",
-    "glass": "Glass",
-    "paper": "Paper & Cardboard",
-    "leather": "Leather",
-    "machinery": "Industrial Equipment",
-    "textiles": "Others",
-}
-DEFAULT_CATEGORY_KEY_BY_CONCEPT = {
-    "iron_steel": "steel",
-    "copper": "copper",
-    "aluminum": "aluminum",
-    "metals_general": "metals",
-    "hdpe": "hdpe",
-    "pet": "pet",
-    "plastics_general": "plastics",
-    "wood": "wood",
-    "glass": "glass",
-    "paper": "paper & cardboard",
-    "leather": "leather",
-    "machinery": "industrial equipment",
-    "textiles": "others",
-}
+
+
 def _category_name(value: Any) -> str:
     if isinstance(value, dict):
         return str(value.get("name") or "").strip()
@@ -277,12 +251,21 @@ class SearchEngine:
                     seen.update(item["listing_id"] for item in ranked)
         return exact, alternatives, alt_reason
 
-    def search(self, query: str, top_k: int) -> Dict[str, Any]:
+    def search(
+        self,
+        query: str,
+        top_k: int,
+        parsed_override: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         if self._pending_listings:
             self.index_many([])
 
         concepts = load_all_concepts()
-        parsed = understand_query(query, self.nlp, concepts)
+        parsed = (
+            parsed_override
+            if parsed_override is not None
+            else understand_query(query, self.nlp, concepts)
+        )
         parsed["concept_terms"] = {key: value["terms"] for key, value in concepts.items()}
         parsed["all_concepts"] = concepts
         exact, alternatives, alt_reason = self._run_pipeline(parsed, top_k)

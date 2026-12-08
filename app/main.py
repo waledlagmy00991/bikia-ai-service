@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from .auth import require_api_key
 from .config import MAX_AUDIO_UPLOAD_BYTES, WHISPER_PRELOAD
 from .engine import SearchEngine
+from .image_search import router as image_search_router
 from .schemas import IndexRequest, SearchRequest, SearchResponse
 from .voice import get_whisper_model, transcribe_file
 
@@ -27,6 +28,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Bikia AI Search Service", version="0.3.0", lifespan=lifespan)
+app.include_router(image_search_router)
 
 
 @app.get("/health")

@@ -7,3 +7,7 @@ sentence-transformers>=3.0,<6
 numpy>=1.26,<3
 faster-whisper==1.2.1
 python-multipart>=0.0.34,<1
+# Image search: the ONNX vision artifacts, and the SigLIP family step.
+onnxruntime>=1.20,<2
+pillow>=10,<13
+sentencepiece>=0.2,<0.3
