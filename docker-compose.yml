@@ -1,0 +1,26 @@
+services:
+  bikia-ai:
+    build:
+      context: .
+      dockerfile: Dockerfile.cpu
+    container_name: bikia-ai
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/app/data
+      - huggingface-cache:/cache/huggingface
+    environment:
+      HF_HOME: /cache/huggingface
+      WHISPER_CACHE_DIR: /cache/huggingface/whisper
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+
+volumes:
+  huggingface-cache:

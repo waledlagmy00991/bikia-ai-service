@@ -1,0 +1,13 @@
+services:
+  bikia-ai:
+    build:
+      context: .
+      dockerfile: Dockerfile.gpu
+    environment:
+      WHISPER_MODEL_SIZE: turbo
+      WHISPER_DEVICE: cuda
+      WHISPER_COMPUTE_TYPE: float16
+      WHISPER_PRELOAD: "true"
+    gpus: all
+    healthcheck:
+      start_period: 600s
