@@ -6,6 +6,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
+# Bake the SigLIP family model into the image so a cold start only loads it.
+RUN python -c "from huggingface_hub import snapshot_download; from app.config import VISION_SIGLIP_MODEL; snapshot_download(VISION_SIGLIP_MODEL)"
 COPY models ./models
 RUN mkdir -p data /cache/huggingface/whisper
 
