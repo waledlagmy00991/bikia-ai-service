@@ -335,8 +335,16 @@ class SearchEngine:
         records = self._request_records(listings) if listings is not None else None
         if remember and records:
             # /ai/image-search carries no listings of its own, so the store stays warm from here.
-            # It is written, never read, by /ai/search.
-            self.records.update(records)
+            # It is written, never read, by /ai/search. Vectors go in as plain lists, the same
+            # shape index_many writes, so the index file can still be saved by /ai/index-listing
+            # and by the delete route.
+            self.records.update({
+                listing_id: {
+                    "listing": entry["listing"],
+                    "vector": np.asarray(entry["vector"], dtype=np.float32).tolist(),
+                }
+                for listing_id, entry in records.items()
+            })
             if len(self.records) > 5000:
                 self.records.clear()
         if records is None and self._pending_listings:
