@@ -43,9 +43,15 @@ def health():
 def search(request: SearchRequest, _: None = Depends(require_api_key)):
     if engine is None:
         raise HTTPException(status_code=503, detail="AI engine is not ready")
-    if request.listings:
-        engine.index_many(request.listings)
-    return engine.search(request.query, request.top_k)
+    # The caller's listings are the only candidates. The shared store is written here so that
+    # /ai/image-search keeps working, but it is never read by this endpoint, so an id from an
+    # earlier request cannot come back.
+    return engine.search(
+        request.query,
+        request.top_k,
+        listings=request.listings or [],
+        remember=True,
+    )
 
 
 @app.post("/ai/index-listing")

@@ -22,6 +22,7 @@ from .smart_search import (
     normalize_arabic,
     understand_query,
 )
+from .size_filter import query_size, size_allows
 
 
 INDEX_VERSION = 2
@@ -43,12 +44,18 @@ def _normalize_listing(value: Listing | Dict[str, Any]) -> Dict[str, Any]:
     return item
 
 
+def _fingerprint(item: Dict[str, Any]) -> str:
+    """Changes whenever the listing content changes, so a cached vector cannot go stale."""
+    return json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
+
+
 class SearchEngine:
     def __init__(self) -> None:
         self.nlp = spacy.load(MODEL_DIR.as_posix())
         self.embedder = None
         self.records: Dict[str, Dict[str, Any]] = {}
         self._pending_listings: List[Dict[str, Any]] = []
+        self._vector_cache: Dict[str, tuple] = {}
         self._load_index()
 
     def _load_index(self) -> None:
@@ -127,6 +134,47 @@ class SearchEngine:
             self._save_index()
         return existed
 
+    def _request_records(self, listings: Iterable[Any]) -> Dict[str, Dict[str, Any]]:
+        """Vectors for exactly the listings in this request.
+
+        /ai/search is request-scoped: the caller's own listings are the only candidates, so the
+        shared store is never consulted and an id from an earlier request cannot come back.
+        Vectors are cached per listing id and content, so a repeated request embeds nothing.
+        """
+        items: List[Dict[str, Any]] = []
+        seen = set()
+        for listing in listings:
+            item = _normalize_listing(listing)
+            if item.get("id") and item["id"] not in seen:
+                seen.add(item["id"])
+                items.append(item)
+        if not items:
+            return {}
+        if len(self._vector_cache) > 5000:
+            self._vector_cache.clear()
+        stale = [
+            item for item in items
+            if item["id"] not in self._vector_cache
+            or self._vector_cache[item["id"]][0] != _fingerprint(item)
+        ]
+        if stale:
+            passages = ["passage: " + normalize_arabic(listing_to_passage(item)) for item in stale]
+            vectors = self._load_embedder().encode(
+                passages,
+                normalize_embeddings=True,
+                convert_to_numpy=True,
+                show_progress_bar=False,
+            )
+            for item, vector in zip(stale, vectors):
+                self._vector_cache[item["id"]] = (
+                    _fingerprint(item),
+                    np.asarray(vector, dtype=np.float32),
+                )
+        return {
+            item["id"]: {"listing": item, "vector": self._vector_cache[item["id"]][1]}
+            for item in items
+        }
+
     @staticmethod
     def _location_text(item: Dict[str, Any]) -> str:
         return normalize_arabic(" ".join(str(item.get(key) or "") for key in ("city", "governorate")))
@@ -198,8 +246,14 @@ class SearchEngine:
             })
         return results
 
-    def _run_pipeline(self, parsed: Dict[str, Any], top_k: int):
-        listings = [entry["listing"] for entry in self.records.values()]
+    def _run_pipeline(
+        self,
+        parsed: Dict[str, Any],
+        top_k: int,
+        records: Optional[Dict[str, Dict[str, Any]]] = None,
+    ):
+        records = self.records if records is None else records
+        listings = [entry["listing"] for entry in records.values()]
         if not listings:
             return [], [], None
 
@@ -209,7 +263,7 @@ class SearchEngine:
             convert_to_numpy=True,
             show_progress_bar=False,
         )
-        vectors = np.asarray([entry["vector"] for entry in self.records.values()], dtype=np.float32)
+        vectors = np.asarray([entry["vector"] for entry in records.values()], dtype=np.float32)
         similarities = vectors @ np.asarray(query_vector, dtype=np.float32)
 
         material_pool = [
@@ -217,11 +271,28 @@ class SearchEngine:
             if listing_matches_concepts(item, parsed["concepts"], parsed["all_concepts"])
         ]
         exact_indices = filter_candidates(listings, material_pool, parsed)
+
+        size = parsed.get("size")
+        size_dropped: List[int] = []
+        if size:
+            kept: List[int] = []
+            for index in exact_indices:
+                if size_allows(listings[index], size):
+                    kept.append(index)
+                else:
+                    size_dropped.append(index)
+            exact_indices = kept
+
         exact = self._rank(listings, exact_indices, parsed, similarities, top_k)
 
         alternatives: List[Dict[str, Any]] = []
         alt_reason = None
-        if not exact and material_pool:
+        if size_dropped:
+            # A size the buyer stated is a hard filter. A listing that states a different size,
+            # or states none at all, is never exact; it comes back as an alternative.
+            alternatives = self._rank(listings, size_dropped, parsed, similarities, top_k)
+            alt_reason = "size"
+        elif not exact and material_pool:
             steps = []
             if parsed["condition"]:
                 steps.append((True, False, True, "مفيش نفس الحالة المطلوبة — دي نفس المادة بالحالة المتاحة."))
@@ -256,8 +327,19 @@ class SearchEngine:
         query: str,
         top_k: int,
         parsed_override: Optional[Dict[str, Any]] = None,
+        listings: Optional[Iterable[Any]] = None,
+        remember: bool = False,
     ) -> Dict[str, Any]:
-        if self._pending_listings:
+        # Request-scoped when the caller sends its own listings; the shared store is only for
+        # callers that index separately through /ai/index-listing.
+        records = self._request_records(listings) if listings is not None else None
+        if remember and records:
+            # /ai/image-search carries no listings of its own, so the store stays warm from here.
+            # It is written, never read, by /ai/search.
+            self.records.update(records)
+            if len(self.records) > 5000:
+                self.records.clear()
+        if records is None and self._pending_listings:
             self.index_many([])
 
         concepts = load_all_concepts()
@@ -268,7 +350,8 @@ class SearchEngine:
         )
         parsed["concept_terms"] = {key: value["terms"] for key, value in concepts.items()}
         parsed["all_concepts"] = concepts
-        exact, alternatives, alt_reason = self._run_pipeline(parsed, top_k)
+        parsed["size"] = query_size(query)
+        exact, alternatives, alt_reason = self._run_pipeline(parsed, top_k, records)
 
         api_status = "not_needed"
         api_error = None
@@ -307,7 +390,7 @@ class SearchEngine:
                         parsed["min_price"] = float(external["min_price"])
                     if external.get("max_price") is not None and parsed.get("max_price") is None:
                         parsed["max_price"] = float(external["max_price"])
-                    exact, alternatives, alt_reason = self._run_pipeline(parsed, top_k)
+                    exact, alternatives, alt_reason = self._run_pipeline(parsed, top_k, records)
             except Exception as exc:  # External parsing must never take down marketplace search.
                 api_status = "api_error"
                 api_error = str(exc)
@@ -343,7 +426,7 @@ class SearchEngine:
                     api_used=api_status == "resolved_via_api",
                 ) | missing
 
-        if not self.records:
+        if not (self.records if records is None else records):
             status = "NO_INDEX"
         else:
             status = "MATCH_FOUND" if exact else "NO_EXACT_MATCH"
